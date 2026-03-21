@@ -1,3 +1,12 @@
+"""
+Pygame user interface for the AI RPG.
+
+This file handles:
+- window creation
+- drawing the story and buttons
+- handling mouse clicks
+"""
+
 import pygame
 import sys
 
@@ -12,7 +21,7 @@ SCREEN_HEIGHT = 800
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption("AI RPG")
 
-# Colors
+# Colors (RGB)
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 GRAY = (50, 50, 50)
@@ -33,34 +42,41 @@ try:
     pygame.mixer.music.play(-1)  # Loop indefinitely
 
 except pygame.error:
-    print("Warning: background image not found. Using solid color.")
+    print("Warning: background image or BGM not found. Using solid color.")
     background = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
     background.fill((30, 30, 30))
 
+
 def draw_text_centered(text, font, color, rect):
-    words = text.split(' ')
+    """Word-wrap and center text inside a given rectangle."""
+    words = text.split(" ")
     lines = []
     current_line = ""
-    
+
+    # Build lines that fit within the rectangle width.
     for word in words:
         test_line = current_line + word + " "
-        if font.size(test_line)[0] < rect.width - 40: # Margin inside box
+        if font.size(test_line)[0] < rect.width - 40:  # Margin inside box
             current_line = test_line
         else:
             lines.append(current_line)
             current_line = word + " "
     lines.append(current_line)
 
+    # Vertically center the block of text.
     total_height = len(lines) * font.get_linesize()
     y_offset = rect.y + (rect.height - total_height) // 2
-    
+
+    # Draw each line.
     for line in lines:
         text_surf = font.render(line.strip(), True, color)
         text_rect = text_surf.get_rect(center=(rect.centerx, y_offset + font.get_linesize() // 2))
         screen.blit(text_surf, text_rect)
         y_offset += font.get_linesize()
 
+
 def run_game():
+    """Main game loop: input, update, draw."""
     clock = pygame.time.Clock()
     state = game_master.initial_state()
 
@@ -71,9 +87,9 @@ def run_game():
         player_stats = state.get("stats") or {}
         game_over = state.get("game_over", False)
 
-        # Build story display: if game over, append ending title and description
+        # Build story display: if game over, append ending title and description.
         if game_over and state.get("ending_title"):
-            current_text = current_text + "\n\n— " + state["ending_title"] + " —"
+            current_text = current_text + "\n\n-- " + state["ending_title"] + " --"
             if state.get("ending_description"):
                 current_text = current_text + "\n\n" + state["ending_description"]
 
@@ -129,6 +145,7 @@ def run_game():
         for i, option in enumerate(options):
             button_rect = pygame.Rect(start_x + (i * (btn_width + 50)), btn_y, btn_width, btn_height)
 
+            # Hover effect changes the button colors.
             is_hovered = button_rect.collidepoint(mouse_pos)
             color = (80, 80, 80) if is_hovered else BLACK
             border_color = WHITE if is_hovered else GOLD
@@ -142,6 +159,7 @@ def run_game():
 
         pygame.display.flip()
         clock.tick(60)
+
 
 if __name__ == "__main__":
     run_game()

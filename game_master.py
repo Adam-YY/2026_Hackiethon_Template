@@ -1,20 +1,25 @@
 """
-AI Game Master flow: the AI runs the game from the very first scene.
-We track player choices, stats, and a hard ending by decision 20.
+AI Game Master flow.
+
+This module is the "game logic" layer: it keeps track of the current story,
+player stats, and the decision count, and asks the AI for the next turn.
 """
 
 from AI_model import call_ai_game_master, MAX_DECISIONS
 
+# Starting stats for a new player.
 DEFAULT_STATS = {"HP": 100, "Mana": 50, "Gold": 10, "Bullets": 10}
 
 
 def _apply_stat_update(stats, update):
     """Apply absolute stat values from the AI (if provided)."""
+    # The AI may return a partial stats dict; we only update known keys.
     if not update:
         return dict(stats)
     out = dict(stats)
     for key, value in update.items():
         if key in out:
+            # Clamp at 0 so stats never go negative.
             out[key] = max(0, int(value))
     return out
 
@@ -37,6 +42,7 @@ def initial_state():
         is_first_ai_turn=True,
     )
 
+    # Update stats if the AI provided any changes.
     stats = _apply_stat_update(stats, ai_result.get("stats"))
 
     return {
@@ -63,11 +69,12 @@ def advance(state, option_index):
     if option_index < 0 or option_index >= len(options):
         return state
 
+    # Resolve the choice the player clicked.
     choice_text = options[option_index]
     stats = dict(state.get("stats") or DEFAULT_STATS)
     history = list(state.get("history") or [])
 
-    # Record the player's choice.
+    # Record the player's choice so the AI can reference it later.
     history.append({"script_id": "AI", "choice": choice_text})
 
     decision_count = state.get("decision_count", 0) + 1
@@ -93,6 +100,7 @@ def advance(state, option_index):
         is_first_ai_turn=False,
     )
 
+    # Apply any stat changes returned by the AI.
     stats = _apply_stat_update(stats, ai_result.get("stats"))
 
     return {

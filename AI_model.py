@@ -1,14 +1,26 @@
+"""
+LLM (AI model) helpers for the RPG.
+
+This file is intentionally beginner-friendly:
+- It builds the prompt we send to the model
+- It parses the model's JSON response
+- It exposes a simple function the game can call
+"""
+
 import os
 import json
 import re
 from groq import Groq
 from dotenv import load_dotenv
 
+# Load environment variables from the local .env file so we can access the API key.
 load_dotenv(".env.local")
 
-# Fill in your own api key here folks, get it here: https://groq.com/
+# Fill in your own API key here folks, get it here: https://groq.com/
+# The key is stored in .env.local as GROQ_API_KEY.
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
+# Which model to use and how many decisions the story can run for.
 MODEL_ID = "openai/gpt-oss-120b"
 MAX_DECISIONS = 20
 
@@ -29,12 +41,15 @@ def build_gm_prompt(
     last_player_action=None,
     is_first_ai_turn=False,
 ):
-    """Build the prompt to be passed to the LLM (AI Game Master)"""
+    """Build the prompt to be passed to the LLM (AI Game Master)."""
+    # Turn the history list into a numbered text list the model can read.
     history_text = "\n".join(
-        f"  {i + 1}. {entry.get('script_id', 'AI')}: {entry.get('choice', entry.get('action', '—'))}"
+        f"  {i + 1}. {entry.get('script_id', 'AI')}: "
+        f"{entry.get('choice', entry.get('action', '(no choice)'))}"
         for i, entry in enumerate(decision_history)
     ) or "  (none yet)"
 
+    # Convert the stats dict into a readable single-line string.
     stats_text = (
         f"HP: {current_stats.get('HP', 100)}, "
         f"Mana: {current_stats.get('Mana', 50)}, "
@@ -43,6 +58,7 @@ def build_gm_prompt(
     )
 
     if is_first_ai_turn:
+        # First AI turn: introduce the world and present the first three choices.
         turn_instruction = (
             "This is the first turn of the game. "
             "Come up with a story suitable for a text-based RPG, describe the beginning and present 3 choices. Limit the description to 100 words, and the choices to 6 words"
@@ -50,13 +66,15 @@ def build_gm_prompt(
         )
         player_input = f"The player's last choice was: {None}"
     else:
+        # Later turns: continue the story based on the player's last action.
         turn_instruction = (
             f"The player chose one of the previous options. Continue the story based on that choice, limit the description to 100 words"
             "then present 3 new options."
         )
         player_input = f"Player action: {last_player_action}"
 
-    prompt = f"""You are the Game Master for a narrative RPG. You have full control of the story. Be descriptive, atmospheric, and stay within the tone of the world.
+    # The full prompt includes history, stats, and strict JSON-only output rules.
+    prompt = f"""You are the Game Master for a narrative RPG. You have full control of the story. Keep your narration simple yet atmospheric, and stay within the tone of the world.
 
 ## Decision history (choices made so far)
 {history_text}
@@ -95,14 +113,14 @@ def parse_gm_response(raw_content):
     Returns dict with: story_text, options, game_over, ending_title, ending_description, stats (optional).
     """
     text = raw_content.strip()
-    # Try to extract JSON if the model wrapped it in markdown or extra text
+    # Try to extract JSON if the model wrapped it in markdown or extra text.
     json_match = re.search(r"\{[\s\S]*\}", text)
     if json_match:
         text = json_match.group(0)
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        # Fallback: return a safe structure so the game doesn't crash
+        # Fallback: return a safe structure so the game doesn't crash.
         return {
             "story_text": raw_content[:500] if raw_content else "The story continues...",
             "options": ["Continue.", "Look around.", "Press on."],
@@ -116,10 +134,13 @@ def parse_gm_response(raw_content):
     options = data.get("options")
 
     if not isinstance(options, list):
+        # If options aren't a list, fall back to safe defaults.
         options = ["Continue.", "Look around.", "Press on."]
-    
+
+    # Keep only the first 3 options, and ensure they're strings.
     options = [str(o) for o in options[:3]]
     while len(options) < 3 and not data.get("game_over"):
+        # Pad with "Continue." if the model gave fewer than 3 options.
         options.append("Continue.")
 
     return {
@@ -143,6 +164,7 @@ def call_ai_game_master(
     Call the AI as Game Master. Returns a structured dict:
     story_text, options, game_over, ending_title, ending_description, stats (optional).
     """
+    # Build the prompt that instructs the model what to do.
     prompt = build_gm_prompt(
         decision_history=decision_history,
         current_stats=current_stats,
@@ -151,6 +173,7 @@ def call_ai_game_master(
         is_first_ai_turn=is_first_ai_turn,
     )
 
+    # Send the prompt to the model via Groq's API.
     chat_completion = client.chat.completions.create(
         messages=[
             {
@@ -164,12 +187,14 @@ def call_ai_game_master(
         max_tokens=1024,
     )
 
+    # Extract the text and parse into our structured format.
     raw = chat_completion.choices[0].message.content or "{}"
     return parse_gm_response(raw)
 
 
 def call_LLM(player_action, history=""):
     """Legacy free-form GM call (kept for compatibility)."""
+    # This is a simpler call that doesn't enforce JSON output.
     chat_completion = client.chat.completions.create(
         messages=[
             {
@@ -182,7 +207,7 @@ def call_LLM(player_action, history=""):
             },
         ],
         model=MODEL_ID,
-        temperature=0.7, # Higher = more creative, lower = more consistent
+        temperature=0.7,  # Higher = more creative, lower = more consistent
         max_tokens=500,
     )
     return chat_completion.choices[0].message.content
