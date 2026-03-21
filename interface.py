@@ -10,7 +10,7 @@ pygame.mixer.init()
 SCREEN_WIDTH = 1200
 SCREEN_HEIGHT = 800
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-pygame.display.set_caption("Post-Magic: Orizon")
+pygame.display.set_caption("AI RPG")
 
 # Colors
 WHITE = (255, 255, 255)

@@ -6,12 +6,10 @@ from dotenv import load_dotenv
 
 load_dotenv(".env.local")
 
-from game_scripts import GAME_WORLD_SUMMARY
-
 # Fill in your own api key here folks, get it here: https://groq.com/
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-MODEL_ID = "meta-llama/llama-4-maverick-17b-128e-instruct"
+MODEL_ID = "openai/gpt-oss-120b"
 MAX_DECISIONS = 20
 
 # --- Structured output schema for the AI Game Master ---
@@ -31,7 +29,7 @@ def build_gm_prompt(
     last_player_action=None,
     is_first_ai_turn=False,
 ):
-    """Build the prompt for the AI Game Master (used after Script 12)."""
+    """Build the prompt to be passed to the LLM (AI Game Master)"""
     history_text = "\n".join(
         f"  {i + 1}. {entry.get('script_id', 'AI')}: {entry.get('choice', entry.get('action', '—'))}"
         for i, entry in enumerate(decision_history)
@@ -46,21 +44,19 @@ def build_gm_prompt(
 
     if is_first_ai_turn:
         turn_instruction = (
-            "This is the first turn after the Dragon Egg scene. "
-            "The player has just chosen to either Accept the offer (Guardian / New Dawn) or Reject the offer (Battle for Orizon). "
-            "Continue the story from that moment: describe what happens next and present 3 choices."
+            "This is the first turn of the game. "
+            "Come up with a story suitable for a text-based RPG, describe the beginning and present 3 choices. Limit the description to 100 words, and the choices to 6 words"
+            "Ensure that every run of the game the story/ theme is different."
         )
-        player_input = f"The player's last choice was: {last_player_action}"
+        player_input = f"The player's last choice was: {None}"
     else:
         turn_instruction = (
-            f"The player chose one of the previous options. Continue the story based on that choice, "
+            f"The player chose one of the previous options. Continue the story based on that choice, limit the description to 100 words"
             "then present 3 new options."
         )
         player_input = f"Player action: {last_player_action}"
 
-    prompt = f"""You are the Game Master for a narrative RPG set in a "Post-Magic" industrial world. You have full control of the story after the dragon egg scene. Be descriptive, atmospheric, and stay within the tone of the world.
-
-{GAME_WORLD_SUMMARY}
+    prompt = f"""You are the Game Master for a narrative RPG. You have full control of the story. Be descriptive, atmospheric, and stay within the tone of the world.
 
 ## Decision history (choices made so far)
 {history_text}
@@ -70,9 +66,6 @@ def build_gm_prompt(
 
 ## Current decision number
 {decision_number} of {MAX_DECISIONS}. You MUST bring the game to an end by decision {MAX_DECISIONS}. As you approach that limit, steer the story toward a satisfying conclusion. If decision_number >= {MAX_DECISIONS}, you MUST set game_over to true and provide an ending.
-
-## Random events
-You may occasionally introduce a random event (e.g. environmental hazard, encounter, discovery) to keep the story interesting. Do not overuse this.
 
 {turn_instruction}
 {player_input}
@@ -121,8 +114,10 @@ def parse_gm_response(raw_content):
 
     story_text = data.get("story_text") or "The story continues..."
     options = data.get("options")
+
     if not isinstance(options, list):
         options = ["Continue.", "Look around.", "Press on."]
+    
     options = [str(o) for o in options[:3]]
     while len(options) < 3 and not data.get("game_over"):
         options.append("Continue.")
@@ -145,7 +140,7 @@ def call_ai_game_master(
     is_first_ai_turn=False,
 ):
     """
-    Call the AI as Game Master after Script 12. Returns a structured dict:
+    Call the AI as Game Master. Returns a structured dict:
     story_text, options, game_over, ending_title, ending_description, stats (optional).
     """
     prompt = build_gm_prompt(
@@ -173,7 +168,7 @@ def call_ai_game_master(
     return parse_gm_response(raw)
 
 
-def call_llama_4_gm(player_action, history=""):
+def call_LLM(player_action, history=""):
     """Legacy free-form GM call (kept for compatibility)."""
     chat_completion = client.chat.completions.create(
         messages=[
